@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>岩場の天気</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        [hidden] {
+            display: none !important;
+        }
+        
+        .weather-icon {
+            font-size: 2rem;
+        }
+        
+        @media (max-width: 768px) {
+            .forecast-grid {
+                grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+            }
+        }
+        
+        @media (min-width: 769px) {
+            .forecast-grid {
+                grid-template-columns: repeat(7, 1fr);
+            }
+        }
+        
+        .location-card {
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        
+        .location-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
+        }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <header class="bg-gradient-to-r from-blue-600 to-blue-800 text-white py-6 shadow-lg">
+        <div class="container mx-auto px-4">
+            <h1 class="text-3xl md:text-4xl font-bold">岩場の天気</h1>
+            <p class="text-blue-100 mt-2">岩場の14日間天気予報</p>
+            <p class="text-xs text-blue-200 mt-3">天気データは <a href="https://open-meteo.com/" target="_blank" class="underline hover:text-blue-50">Open-Meteo</a> より提供されています</p>
+        </div>
+    </header>
+
+    <main class="container mx-auto px-4 py-8">
+        <div class="bg-white rounded-lg shadow-sm p-4 mb-8 flex flex-wrap gap-6">
+            <fieldset>
+                <legend class="text-sm font-semibold text-gray-700 mb-2">クライミングの種類</legend>
+                <div class="flex gap-2">
+                    <label class="cursor-pointer">
+                        <input class="peer sr-only" type="radio" name="climbing-type" value="リード" checked>
+                        <span class="inline-block rounded-md border border-gray-300 px-4 py-2 peer-checked:bg-blue-600 peer-checked:text-white peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-blue-600">リード</span>
+                    </label>
+                    <label class="cursor-pointer">
+                        <input class="peer sr-only" type="radio" name="climbing-type" value="ボルダー">
+                        <span class="inline-block rounded-md border border-gray-300 px-4 py-2 peer-checked:bg-blue-600 peer-checked:text-white peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-blue-600">ボルダー</span>
+                    </label>
+                </div>
+            </fieldset>
+            <fieldset>
+                <legend class="text-sm font-semibold text-gray-700 mb-2">エリア</legend>
+                <div class="flex gap-2">
+                    <label class="cursor-pointer">
+                        <input class="peer sr-only" type="radio" name="area-region" value="近場" checked>
+                        <span class="inline-block rounded-md border border-gray-300 px-4 py-2 peer-checked:bg-blue-600 peer-checked:text-white peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-blue-600">近場</span>
+                    </label>
+                    <label class="cursor-pointer">
+                        <input class="peer sr-only" type="radio" name="area-region" value="その他">
+                        <span class="inline-block rounded-md border border-gray-300 px-4 py-2 peer-checked:bg-blue-600 peer-checked:text-white peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-blue-600">その他</span>
+                    </label>
+                </div>
+            </fieldset>
+        </div>
+        <div id="locations"></div>
+    </main>
+
+    <footer class="bg-gray-800 text-gray-300 py-6 mt-12">
+        <div class="container mx-auto px-4 text-center text-sm">
+            <p>データは<a href="https://open-meteo.com/" target="_blank" class="text-blue-400 hover:underline">Open-Meteo</a>より提供されています</p>
+        </div>
+    </footer>
+
+    <script>
+        const CLIMBING_AREAS = [
+          { type: 'リード', region: '近場', areas: [
+            { name: '芹谷屏風岩', lat: 35.250359, lon: 136.323227 },
+            { name: '金勝', lat: 34.96461963225439, lon: 136.02110484458694 },
+            { name: '椿岩', lat: 34.9586299427791, lon: 136.43460258886026 },
+            { name: '柏木', lat: 34.27640004718327, lon: 136.00585486616367 },
+            { name: '鳳来', lat: 35.01986877460116, lon: 137.66414794618004 },
+            { name: '瑞浪屏風岩', lat: 35.40621094740818, lon: 137.28464369816754 },
+            { name: '蝙蝠谷', lat: 34.772723161269454, lon: 135.0987361121785 },
+            { name: '不動・烏帽子・駒形', lat: 34.87321569747739, lon: 135.25420555798033 },
+            { name: '名張', lat: 34.56855908501765, lon: 136.11597619456455 },
+            { name: '白嵓', lat: 34.32490601876087, lon: 136.40505524211417 },
+            { name: '楯ヶ崎', lat: 33.93156216687686, lon: 136.2126412711506 },
+            { name: '梶賀', lat: 33.952496515375, lon: 136.22728937268337 },
+            { name: '宝塚新岩・東高座', lat: 34.833384253972575, lon: 135.32641051765103 },
+            { name: '小赤壁', lat: 34.77178986353768, lon: 134.72631635341057 },
+            { name: '山神社', lat: 34.8248182885024, lon: 134.7548937234072 },
+            { name: '千石岩', lat: 35.02327956695958, lon: 135.84286374193263 },
+            { name: '山家 立岩', lat: 35.29311419604935, lon: 135.32987824722528 },
+            { name: '御在所岳', lat: 35.01976103910181, lon: 136.4241719651507 },
+            { name: '鬼ヶ牙', lat: 34.92896996143539, lon: 136.3923203725077 },
+          ] },
+          { type: 'リード', region: 'その他', areas: [
+            { name: '小川山', lat: 35.90822794167648, lon: 138.640213690244 },
+            { name: '瑞牆', lat: 35.89559925675327, lon: 138.5729386109476 },
+            { name: '甲府幕岩', lat: 35.827930180137635, lon: 138.53509944292037 },
+            { name: '備中', lat: 34.78291616850024, lon: 133.48627612572986 },
+            { name: '帝釈峡', lat: 34.82711267559734, lon: 133.23351635991582 },
+            { name: '城山', lat: 35.0034897596787, lon: 138.92806347770468 },
+            { name: '城ヶ崎', lat: 34.891054117228784, lon: 139.13989382011817 },
+            { name: '日和佐', lat: 33.73306382709169, lon: 134.5656647730393 },
+            { name: '小豆島（赤獄）', lat: 34.53351603178136, lon: 134.2952252198811 },
+          ] },
+          { type: 'ボルダー', region: '近場', areas: [
+            { name: 'LLT', lat: 35.175633669722615, lon: 136.0685291609123 },
+            { name: '横山公園', lat: 35.070080332306574, lon: 136.15585635998005 },
+            { name: 'ドラゴン道場', lat: 35.07438084558525, lon: 136.15041833274898 },
+            { name: 'YMC', lat: 35.11496928917098, lon: 136.18981935752083 },
+            { name: '東の河原', lat: 35.08255644717253, lon: 136.4009711572921 },
+            { name: '西の河原', lat: 35.28024212223366, lon: 135.87885767513805 },
+            { name: '京都笠置', lat: 34.75817016847015, lon: 135.94255762808132 },
+          ] },
+          { type: 'ボルダー', region: 'その他', areas: [
+            { name: '瓢（フクベ）', lat: 35.63863433852158, lon: 136.88800978631014 },
+            { name: '恵那笠置山', lat: 35.5050738058341, lon: 137.3457249026661 },
+            { name: '岩根山（T-Rock）', lat: 34.889441389133985, lon: 135.37099180103812 },
+            { name: '豊田', lat: 35.06961711163768, lon: 137.2508850076299 },
+            { name: '宮川', lat: 34.28276217795825, lon: 136.20474805484156 },
+            { name: '一ノ瀬', lat: 34.340124069193635, lon: 136.56900018615386 },
+            { name: '日ノ御子', lat: 33.670838091671044, lon: 133.77622533389777 },
+          ] },
+        ];
+
+        // 天気コードをアイコンと説明に変換
+        function getWeatherInfo(code) {
+            const weatherCodes = {
+                0: { icon: '☀️', label: '晴れ' },
+                1: { icon: '🌤️', label: 'おおむね晴れ' },
+                2: { icon: '⛅', label: '一部曇り' },
+                3: { icon: '☁️', label: '曇り' },
+                45: { icon: '🌫️', label: '霧' },
+                48: { icon: '🌫️', label: '霧氷' },
+                51: { icon: '🌧️', label: '弱い霧雨' },
+                53: { icon: '🌧️', label: '霧雨' },
+                55: { icon: '🌧️', label: '強い霧雨' },
+                56: { icon: '🌧️', label: '弱い着氷性の霧雨' },
+                57: { icon: '🌧️', label: '強い着氷性の霧雨' },
+                61: { icon: '🌧️', label: '小雨' },
+                63: { icon: '🌧️', label: '中雨' },
+                65: { icon: '⛈️', label: '強い雨' },
+                66: { icon: '🌧️', label: '弱い着氷性の雨' },
+                67: { icon: '🌧️', label: '強い着氷性の雨' },
+                71: { icon: '❄️', label: '小雪' },
+                73: { icon: '❄️', label: '中雪' },
+                75: { icon: '❄️', label: '強い雪' },
+                77: { icon: '❄️', label: '霧雪' },
+                80: { icon: '🌧️', label: '小雨' },
+                81: { icon: '🌧️', label: '中雨' },
+                82: { icon: '⛈️', label: '強い雨' },
+                85: { icon: '❄️', label: '小雪' },
+                86: { icon: '❄️', label: '中雪' },
+                95: { icon: '⛈️', label: '雷雨' },
+                96: { icon: '⛈️', label: 'ひょうを伴う雷雨' },
+                99: { icon: '⛈️', label: 'ひょうを伴う雷雨' },
+            };
+            return weatherCodes[code] || { icon: '❓', label: '不明' };
+        }
+
+        // 風向を方位に変換
+        function getWindDirection(degrees) {
+            const directions = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+            const index = Math.round((degrees % 360) / 22.5);
+            return directions[index % 16];
+        }
+
+        // 日付フォーマット
+        function formatDate(dateString) {
+            const date = new Date(dateString + 'T00:00:00Z');
+            const month = date.getUTCMonth() + 1;
+            const day = date.getUTCDate();
+            const weekDays = ['日', '月', '火', '水', '木', '金', '土'];
+            const weekDay = weekDays[date.getUTCDay()];
+            return `${month}/${day}(${weekDay})`;
+        }
+
+        // 天気データの取得
+        async function getWeatherData(lat, lon) {
+            try {
+                const params = new URLSearchParams({
+                    latitude: lat,
+                    longitude: lon,
+                    hourly: 'weather_code,temperature_2m,relative_humidity_2m,precipitation_probability,precipitation,wind_speed_10m,wind_direction_10m',
+                    timezone: 'Asia/Tokyo',
+                    wind_speed_unit: 'ms',
+                    forecast_days: 14
+                });
+                
+                const response = await fetch(`https://api.open-meteo.com/v1/forecast?${params}`);
+                if (!response.ok) throw new Error('API Error');
+                return await response.json();
+            } catch (error) {
+                console.error('天気データ取得エラー:', error);
+                return null;
+            }
+        }
+
+        // 日次データの集計
+        function aggregateDailyData(hourlyData) {
+            const daily = {};
+            
+            hourlyData.time.forEach((time, index) => {
+                const date = time.split('T')[0];
+                if (!daily[date]) {
+                    daily[date] = {
+                        date,
+                        temps: [],
+                        humidity: [],
+                        precipitation_probs: [],
+                        precipitation: [],
+                        wind_speeds: [],
+                        wind_directions: [],
+                        weather_codes: []
+                    };
+                }
+                
+                daily[date].temps.push(hourlyData.temperature_2m[index]);
+                daily[date].humidity.push(hourlyData.relative_humidity_2m[index]);
+                daily[date].precipitation_probs.push(hourlyData.precipitation_probability[index]);
+                daily[date].precipitation.push(hourlyData.precipitation[index]);
+                daily[date].wind_speeds.push(hourlyData.wind_speed_10m[index]);
+                daily[date].wind_directions.push(hourlyData.wind_direction_10m[index]);
+                daily[date].weather_codes.push(hourlyData.weather_code[index]);
+            });
+            
+            // 統計値の計算
+            Object.values(daily).forEach(day => {
+                day.minTemp = Math.round(Math.min(...day.temps) * 10) / 10;
+                day.maxTemp = Math.round(Math.max(...day.temps) * 10) / 10;
+                day.avgHumidity = Math.round(day.humidity.reduce((a, b) => a + b, 0) / day.humidity.length);
+                day.maxPrecipProb = Math.max(...day.precipitation_probs);
+                day.totalPrecipitation = Math.round(day.precipitation.reduce((a, b) => a + b, 0) * 10) / 10;
+                day.avgWindSpeed = Math.round(day.wind_speeds.reduce((a, b) => a + b, 0) / day.wind_speeds.length * 10) / 10;
+                // 最頻風向を取得
+                const windDirCounts = {};
+                day.wind_directions.forEach(dir => {
+                    windDirCounts[dir] = (windDirCounts[dir] || 0) + 1;
+                });
+                const mostCommonDir = Object.keys(windDirCounts).reduce((a, b) => windDirCounts[a] > windDirCounts[b] ? a : b);
+                day.windDirection = getWindDirection(parseFloat(mostCommonDir));
+                // 最頻天気コード
+                const codeCounts = {};
+                day.weather_codes.forEach(code => {
+                    codeCounts[code] = (codeCounts[code] || 0) + 1;
+                });
+                day.weatherCode = Object.keys(codeCounts).reduce((a, b) => codeCounts[a] > codeCounts[b] ? a : b);
+            });
+            
+            return Object.values(daily).sort((a, b) => a.date.localeCompare(b.date));
+        }
+
+        function createForecastHTML(dailyData, detailId) {
+            const days = dailyData.slice(0, 14);
+            
+            let forecastHTML = '';
+            days.forEach(day => {
+                const weather = getWeatherInfo(parseInt(day.weatherCode));
+                forecastHTML += `
+                    <button type="button" data-date="${day.date}" aria-expanded="false" aria-controls="${detailId}" class="bg-white rounded-lg p-3 text-center border border-gray-200 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 transition">
+                        <div class="text-xs font-semibold text-gray-600">${formatDate(day.date)}</div>
+                        <div class="weather-icon my-1" title="${weather.label}">${weather.icon}</div>
+                        <div class="text-xs space-y-1 text-gray-700">
+                            <div class="font-semibold">${day.minTemp}~${day.maxTemp}℃</div>
+                            <div>湿度: ${day.avgHumidity}%</div>
+                            <div>降水: ${day.maxPrecipProb}%</div>
+                            <div class="text-blue-600">${day.totalPrecipitation}mm</div>
+                            <div>風: ${day.windDirection} ${day.avgWindSpeed}m/s</div>
+                        </div>
+                        <span class="block mt-2 text-xs text-blue-700 underline">時間ごとの予報</span>
+                    </button>
+                `;
+            });
+            
+            return `${forecastHTML}<div id="${detailId}" class="col-span-full min-w-0" hidden></div>`;
+        }
+
+        function createHourlyHTML(hourlyData, date) {
+            const value = (name, index, unit) => {
+                const number = hourlyData[name]?.[index];
+                return typeof number === 'number' && Number.isFinite(number) ? `${number}${unit}` : '—';
+            };
+            const rows = hourlyData.time.flatMap((time, index) => {
+                if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(time) || time.slice(0, 10) !== date) {
+                    return [];
+                }
+                const code = hourlyData.weather_code?.[index];
+                const weather = typeof code === 'number' ? getWeatherInfo(code) : { icon: '❓', label: '不明' };
+                const direction = hourlyData.wind_direction_10m?.[index];
+                const windDirection = typeof direction === 'number' && Number.isFinite(direction) ? getWindDirection(direction) : '—';
+                return [`<tr class="border-t border-gray-200">
+                    <th scope="row" class="px-3 py-2 text-left">${time.slice(11)}</th>
+                    <td class="px-3 py-2">${weather.icon} ${weather.label}</td>
+                    <td class="px-3 py-2">${value('temperature_2m', index, '℃')}</td>
+                    <td class="px-3 py-2">${value('relative_humidity_2m', index, '%')}</td>
+                    <td class="px-3 py-2">${value('precipitation_probability', index, '%')}</td>
+                    <td class="px-3 py-2">${value('precipitation', index, 'mm')}</td>
+                    <td class="px-3 py-2">${value('wind_speed_10m', index, 'm/s')}</td>
+                    <td class="px-3 py-2">${windDirection}</td>
+                </tr>`];
+            });
+            if (rows.length === 0) {
+                return `<h4 class="font-semibold mb-2">${formatDate(date)}の1時間ごとの予報</h4><p>時間ごとの予報データがありません。</p>`;
+            }
+            return `
+                <h4 class="font-semibold mb-2">${formatDate(date)}の1時間ごとの予報</h4>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm text-left whitespace-nowrap">
+                        <thead><tr class="bg-gray-100">
+                            <th scope="col" class="px-3 py-2">時刻</th>
+                            <th scope="col" class="px-3 py-2">天気</th>
+                            <th scope="col" class="px-3 py-2">気温</th>
+                            <th scope="col" class="px-3 py-2">湿度</th>
+                            <th scope="col" class="px-3 py-2">降水確率</th>
+                            <th scope="col" class="px-3 py-2">降水量</th>
+                            <th scope="col" class="px-3 py-2">風速</th>
+                            <th scope="col" class="px-3 py-2">風向</th>
+                        </tr></thead>
+                        <tbody>${rows.join('')}</tbody>
+                    </table>
+                </div>`;
+        }
+
+        // ロケーションカードのHTML生成
+        function createLocationCard(location) {
+            return `
+                <div class="location-card bg-white rounded-lg shadow-md overflow-hidden">
+                    <div class="bg-gradient-to-r from-blue-500 to-blue-600 text-white p-4">
+                        <h3 class="text-2xl font-bold">${location.name}</h3>
+                        <p class="text-sm text-blue-100">北緯 ${location.lat.toFixed(4)}° / 東経 ${location.lon.toFixed(4)}°</p>
+                        <a href="https://www.google.com/maps/search/?api=1&amp;query=${location.lat}%2C${location.lon}" target="_blank" rel="noopener noreferrer" aria-label="${location.name}の場所をGoogle マップで開く（新しいタブ）" class="inline-block mt-2 text-sm text-white underline hover:text-blue-100">Google マップで場所を見る ↗</a>
+                    </div>
+                    <div class="p-4">
+                        <div class="grid forecast-grid gap-2"></div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // メイン処理
+        async function main() {
+            const locationsEl = document.getElementById('locations');
+            const cards = [];
+            const sections = [];
+
+            for (const group of CLIMBING_AREAS) {
+                const section = document.createElement('section');
+                section.dataset.type = group.type;
+                section.dataset.region = group.region;
+                const heading = document.createElement('h2');
+                heading.className = 'text-xl font-bold text-gray-800 mb-4';
+                heading.textContent = `${group.type}・${group.region}`;
+                const list = document.createElement('div');
+                list.className = 'space-y-8';
+                for (const area of group.areas) {
+                    const card = document.createElement('div');
+                    card.innerHTML = createLocationCard(area);
+                    const forecast = card.querySelector('.forecast-grid');
+                    forecast.textContent = '天気情報を読み込み中...';
+                    list.appendChild(card);
+                    cards.push({ area, forecast, detailId: `hourly-detail-${cards.length}` });
+                }
+                section.append(heading, list);
+                locationsEl.appendChild(section);
+                sections.push(section);
+            }
+
+            function updateSelection() {
+                const type = document.querySelector('input[name="climbing-type"]:checked').value;
+                const region = document.querySelector('input[name="area-region"]:checked').value;
+                for (const section of sections) {
+                    section.hidden = section.dataset.type !== type || section.dataset.region !== region;
+                }
+            }
+
+            document.querySelectorAll('input[name="climbing-type"], input[name="area-region"]')
+                .forEach(input => input.addEventListener('change', updateSelection));
+            updateSelection();
+
+            for (const [index, { area, forecast, detailId }] of cards.entries()) {
+                try {
+                    const weatherData = await getWeatherData(area.lat, area.lon);
+                    if (!weatherData || !weatherData.hourly) {
+                        throw new Error('天気データを取得できませんでした');
+                    }
+                    const hourlyData = weatherData.hourly;
+                    forecast.innerHTML = createForecastHTML(aggregateDailyData(hourlyData), detailId);
+                    const detail = forecast.querySelector(`#${detailId}`);
+                    forecast.addEventListener('click', event => {
+                        const button = event.target.closest('button[data-date]');
+                        if (!button || !forecast.contains(button)) return;
+                        const wasExpanded = button.getAttribute('aria-expanded') === 'true';
+                        forecast.querySelectorAll('button[data-date]').forEach(day => day.setAttribute('aria-expanded', 'false'));
+                        if (wasExpanded) {
+                            detail.hidden = true;
+                        } else {
+                            detail.innerHTML = createHourlyHTML(hourlyData, button.dataset.date);
+                            button.after(detail);
+                            detail.hidden = false;
+                            button.setAttribute('aria-expanded', 'true');
+                        }
+                    });
+                } catch (error) {
+                    console.error(`${area.name}の天気情報エラー:`, error);
+                    forecast.classList.add('text-red-700');
+                    forecast.textContent = '天気情報を取得できませんでした。ページを再読み込みしてください。';
+                }
+                if (index < cards.length - 1) {
+                    await new Promise(resolve => setTimeout(resolve, 100));
+                }
+            }
+        }
+
+        // ページ読み込み時に実行
+        window.addEventListener('load', main);
+    </script>
+</body>
+</html>
