@@ -344,15 +344,21 @@
         }
 
         // ロケーションカードのHTML生成
-        function createLocationCard(location) {
+        function createLocationCard(location, forecastId) {
             return `
                 <div class="location-card bg-white rounded-lg shadow-md overflow-hidden">
                     <div class="bg-gradient-to-r from-blue-500 to-blue-600 text-white p-4">
-                        <h3 class="text-2xl font-bold">${location.name}</h3>
+                        <h3 class="text-2xl font-bold">
+                            <button type="button" class="location-toggle w-full flex items-center justify-between gap-4 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-white" aria-expanded="false" aria-controls="${forecastId}">
+                                <span>${location.name}</span>
+                                <span class="toggle-label text-sm font-normal whitespace-nowrap">予報を開く ▾</span>
+                            </button>
+                        </h3>
                         <p class="text-sm text-blue-100">北緯 ${location.lat.toFixed(4)}° / 東経 ${location.lon.toFixed(4)}°</p>
                         <a href="https://www.google.com/maps/search/?api=1&amp;query=${location.lat}%2C${location.lon}" target="_blank" rel="noopener noreferrer" aria-label="${location.name}の場所をGoogle マップで開く（新しいタブ）" class="inline-block mt-2 text-sm text-white underline hover:text-blue-100">Google マップで場所を見る ↗</a>
+                        <p class="forecast-status text-sm text-white mt-1">天気情報を読み込み中...</p>
                     </div>
-                    <div class="p-4">
+                    <div id="${forecastId}" class="p-4" hidden>
                         <div class="grid forecast-grid gap-2"></div>
                     </div>
                 </div>
@@ -373,14 +379,24 @@
                 heading.className = 'text-xl font-bold text-gray-800 mb-4';
                 heading.textContent = `${group.type}・${group.region}`;
                 const list = document.createElement('div');
-                list.className = 'space-y-8';
+                list.className = 'space-y-4';
                 for (const area of group.areas) {
                     const card = document.createElement('div');
-                    card.innerHTML = createLocationCard(area);
+                    const forecastId = `forecast-${cards.length}`;
+                    card.innerHTML = createLocationCard(area, forecastId);
                     const forecast = card.querySelector('.forecast-grid');
+                    const panel = card.querySelector(`#${forecastId}`);
+                    const toggle = card.querySelector('.location-toggle');
+                    const status = card.querySelector('.forecast-status');
+                    toggle.addEventListener('click', () => {
+                        const expanded = toggle.getAttribute('aria-expanded') === 'true';
+                        toggle.setAttribute('aria-expanded', String(!expanded));
+                        toggle.querySelector('.toggle-label').textContent = expanded ? '予報を開く ▾' : '予報を閉じる ▴';
+                        panel.hidden = expanded;
+                    });
                     forecast.textContent = '天気情報を読み込み中...';
                     list.appendChild(card);
-                    cards.push({ area, forecast, detailId: `hourly-detail-${cards.length}` });
+                    cards.push({ area, forecast, status, detailId: `hourly-detail-${cards.length}` });
                 }
                 section.append(heading, list);
                 locationsEl.appendChild(section);
@@ -399,7 +415,7 @@
                 .forEach(input => input.addEventListener('change', updateSelection));
             updateSelection();
 
-            for (const [index, { area, forecast, detailId }] of cards.entries()) {
+            for (const [index, { area, forecast, status, detailId }] of cards.entries()) {
                 try {
                     const weatherData = await getWeatherData(area.lat, area.lon);
                     if (!weatherData || !weatherData.hourly) {
@@ -407,6 +423,7 @@
                     }
                     const hourlyData = weatherData.hourly;
                     forecast.innerHTML = createForecastHTML(aggregateDailyData(hourlyData), detailId);
+                    status.hidden = true;
                     const detail = forecast.querySelector(`#${detailId}`);
                     forecast.addEventListener('click', event => {
                         const button = event.target.closest('button[data-date]');
@@ -424,6 +441,7 @@
                     });
                 } catch (error) {
                     console.error(`${area.name}の天気情報エラー:`, error);
+                    status.textContent = '天気情報を取得できませんでした。';
                     forecast.classList.add('text-red-700');
                     forecast.textContent = '天気情報を取得できませんでした。ページを再読み込みしてください。';
                 }
